@@ -1,0 +1,46 @@
+# Render Free Tier Blueprint (INR 0 — Never upgrades automatically)
+services:
+  - type: web
+    name: refresh-ai-backend
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /ready
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: AI_MAX_OUTPUT_TOKENS
+        value: "2048"
+      - key: AI_MAX_CONCURRENT_STREAMS
+        value: "3"
+      - key: AI_DEVICE_RPM
+        value: "10"
+      - key: AI_USER_DAILY_LIMIT
+        value: "50"
+      - key: MAX_REGISTERED_DEVICES
+        value: "20"
+      - key: DEVICE_REGISTRATION_ENABLED
+        value: "true"
+      - key: RUN_MIGRATIONS_ON_START
+        value: "false"
+      - key: FIREBASE_PROJECT_ID
+        value: refresh-ai-9f85c
+      - key: FIREBASE_CREDENTIALS_PATH
+        value: /etc/secrets/firebase-adminsdk-service-account.json
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DEVICE_ID_HASH_SECRET
+        generateValue: true
+      - key: ADMIN_FIREBASE_UIDS
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: ""
+      - key: TRUSTED_HOSTS
+        value: "*.onrender.com"
+

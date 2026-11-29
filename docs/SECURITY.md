@@ -1,0 +1,12 @@
+# REFRESH AI Security & Threat Model
+
+## Core Security Controls
+
+1. **Zero Client Secrets**: `GEMINI_API_KEY`, `DATABASE_URL`, `DEVICE_ID_HASH_SECRET`, `ADMIN_FIREBASE_UIDS`, and Firebase Admin service-account credentials never leave the backend. Flutter release builds block HTTP/LAN hosts in `AppConfig` and ship strict `cleartextTrafficPermitted="false"` in `src/main/res/xml/network_security_config.xml`.
+2. **Verified Server-Side Firebase Identity**: Every protected endpoint verifies Bearer ID tokens via `firebase_admin.auth.verify_id_token` and fails closed (`503 auth_not_configured`) if misconfigured. Client-supplied UIDs or `isAdmin` flags are never trusted.
+3. **Global 20-Device Enforcement & Isolation**: All workspace, chat, memory, settings, tools, feedback, and usage endpoints enforce `require_active_device` (HMAC-hashed `X-Device-Install-Id` matching an `active` row in `device_registrations`) alongside `user_id == current_user.id` ownership filters returning `404` on foreign IDs.
+4. **Admin Authorization**: Admin routes (`/api/v1/admin/devices*`) require `user.is_admin` synchronized from server env `ADMIN_FIREBASE_UIDS`, and record every revoke/block action in `device_audit_logs`.
+5. **Production Startup Validation & Surface Minimization**: When `ENVIRONMENT=production`, FastAPI validates presence of `GEMINI_API_KEY`, `DEVICE_ID_HASH_SECRET`, non-dev cloud `DATABASE_URL`, Firebase configuration, and non-wildcard CORS origins, disables `/api/v1/docs`, `/redoc`, and `/openapi.json`, enforces `TrustedHostMiddleware`, and sends HSTS behind HTTPS reverse proxies.
+6. **Abuse & Free-Tier Quota Guardrails**: `AI_MAX_CONCURRENT_STREAMS=3`, `AI_DEVICE_RPM=10`, `AI_USER_DAILY_LIMIT=50`, `ENROLL_RATE_LIMIT_PER_MINUTE=10`, and `MAX_REQUEST_BYTES=1048576` prevent runaway Gemini usage or request floods.
+7. **Prompt Injection, Tools & Privacy**: `CalculatorTool` uses bounded `ast` evaluation; `detect_sensitive_content()` blocks passwords/API keys/cards before saving memories; structured JSON logs omit conversation text, prompts, Authorization headers, and service secrets (`GeminiInteractionsAdapter._sanitize_text` scrubs `AIza...` and URL keys).
+8. **Known Free-Tier Trade-off**: Google AI Studio Free of Charge terms allow Google prompt evaluation for product improvement; upgrade to paid billing separately if zero-data-retention guarantees are required. Android installation IDs reset on app uninstall/data-clear.
