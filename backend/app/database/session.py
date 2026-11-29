@@ -27,6 +27,7 @@ def prepare_async_database_url(database_url: str, *, force_ssl: bool = False) ->
     query = parse_qs(parsed.query, keep_blank_values=True)
     sslmode_vals = [v.lower() for v in query.pop("sslmode", [])]
     ssl_vals = [v.lower() for v in query.pop("ssl", [])]
+    pgbouncer_vals = [v.lower() for v in query.pop("pgbouncer", [])]
     query.pop("channel_binding", None)
 
     needs_ssl = force_ssl or any(v in ("require", "verify-ca", "verify-full") for v in sslmode_vals) or (
@@ -38,6 +39,9 @@ def prepare_async_database_url(database_url: str, *, force_ssl: bool = False) ->
     connect_args: dict[str, Any] = {}
     if needs_ssl:
         connect_args["ssl"] = ssl.create_default_context()
+    host = (parsed.hostname or "").lower()
+    if "-pooler." in host or "true" in pgbouncer_vals:
+        connect_args["statement_cache_size"] = 0
     return normalized_url, connect_args
 
 

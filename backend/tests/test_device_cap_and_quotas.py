@@ -248,7 +248,7 @@ async def test_ai_device_rpm_daily_limit_and_concurrency_cap(test_ctx) -> None:
 
 
 @pytest.mark.asyncio
-async def test_readiness_503_neon_tls_url_and_prod_validation(test_ctx) -> None:
+async def test_readiness_503_neon_tls_url_and_prod_validation(test_ctx, tmp_path) -> None:
     client = test_ctx["client"]
 
     # Broken DB triggers HTTP 503 on /ready
@@ -276,6 +276,12 @@ async def test_readiness_503_neon_tls_url_and_prod_validation(test_ctx) -> None:
     assert "sslmode" not in norm_url
     assert "channel_binding" not in norm_url
     assert "ssl" in c_args
+    assert c_args["statement_cache_size"] == 0
+
+    direct_url = "postgresql://user:pass@ep-demo.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
+    _, direct_args = prepare_async_database_url(direct_url)
+    assert "ssl" in direct_args
+    assert "statement_cache_size" not in direct_args
 
     # PostgreSQL partial unique index & CheckConstraint SQL compile cleanly
     ddl = str(DeviceSlot.__table__.constraints)
@@ -286,9 +292,45 @@ async def test_readiness_503_neon_tls_url_and_prod_validation(test_ctx) -> None:
     # Production config fail-fast check rejects insecure dev defaults
     with pytest.raises(RuntimeError):
         Settings(
+            _env_file=None,
             environment="production",
             gemini_api_key=None,
         ).validate_production_config()
+
+    # Production config rejects missing/unreadable Firebase credentials file even when project ID is set
+    missing_sa = tmp_path / "missing-sa.json"
+    with pytest.raises(RuntimeError, match="FIREBASE_CREDENTIALS_PATH"):
+        Settings(
+            _env_file=None,
+            environment="production",
+            gemini_api_key="test-gemini-placeholder",
+            database_url="postgresql+asyncpg://u:p@ep-demo-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require",
+            device_id_hash_secret="0123456789abcdef",
+            allowed_origins="https://refresh-ai-backend.onrender.com",
+            firebase_project_id="refresh-ai-9f85c",
+            firebase_credentials_path=str(missing_sa),
+        ).validate_production_config()
+
+    assert (
+        Settings(_env_file=None, environment="production", firebase_project_id="refresh-ai-9f85c")
+        .firebase_credentials_configured
+        is False
+    )
+
+    valid_sa = tmp_path / "firebase-sa.json"
+    valid_sa.write_text("{}", encoding="utf-8")
+    valid_prod = Settings(
+        _env_file=None,
+        environment="production",
+        gemini_api_key="test-gemini-placeholder",
+        database_url="postgresql+asyncpg://u:p@ep-demo-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require",
+        device_id_hash_secret="0123456789abcdef",
+        allowed_origins="https://refresh-ai-backend.onrender.com",
+        firebase_project_id="refresh-ai-9f85c",
+        firebase_credentials_path=str(valid_sa),
+    )
+    valid_prod.validate_production_config()
+    assert valid_prod.firebase_credentials_configured is True
 
 
 @pytest.mark.asyncio

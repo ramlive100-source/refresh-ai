@@ -1,5 +1,6 @@
 import os
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr
@@ -90,6 +91,29 @@ class Settings(BaseSettings):
         return bool(self.gemini_api_key and self.gemini_api_key.get_secret_value().strip())
 
     @property
+    def resolved_firebase_credentials_path(self) -> Path | None:
+        raw = (self.firebase_credentials_path or "").strip()
+        if not raw:
+            return None
+        candidate = Path(raw)
+        if candidate.is_file():
+            return candidate
+        if not candidate.is_absolute():
+            parent_candidate = Path("..") / candidate
+            if parent_candidate.is_file():
+                return parent_candidate
+        return None
+
+    @property
+    def firebase_credentials_configured(self) -> bool:
+        if self.resolved_firebase_credentials_path is not None:
+            return True
+        if self.firebase_auth_emulator_host and self.firebase_project_id:
+            return True
+        gac = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+        return bool(gac and Path(gac).is_file())
+
+    @property
     def effective_device_hash_secret(self) -> str:
         if self.device_id_hash_secret and self.device_id_hash_secret.get_secret_value().strip():
             return self.device_id_hash_secret.get_secret_value().strip()
@@ -120,8 +144,12 @@ class Settings(BaseSettings):
         db_lower = self.database_url.lower()
         if self.database_url.startswith("sqlite") or "refresh_ai_dev" in db_lower or "@localhost" in db_lower:
             errors.append("DATABASE_URL must point to persistent cloud PostgreSQL without dev credentials.")
-        if not self.firebase_project_id and not self.firebase_credentials_path:
-            errors.append("FIREBASE_PROJECT_ID or FIREBASE_CREDENTIALS_PATH must be configured in production.")
+        if self.firebase_credentials_path and self.resolved_firebase_credentials_path is None:
+            errors.append("FIREBASE_CREDENTIALS_PATH points to a missing or unreadable file.")
+        elif not self.firebase_credentials_configured:
+            errors.append(
+                "FIREBASE_CREDENTIALS_PATH must point to an existing Firebase service-account JSON file in production."
+            )
         if not (self.device_id_hash_secret and len(self.device_id_hash_secret.get_secret_value().strip()) >= 16):
             errors.append("DEVICE_ID_HASH_SECRET (at least 16 chars) must be configured in production.")
         if "*" in self.cors_origins:
