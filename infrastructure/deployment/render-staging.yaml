@@ -1,0 +1,45 @@
+# Separate REFRESH AI staging service. Do not sync this Blueprint until the
+# staging-only Render environment group and Neon database are ready.
+services:
+  - type: web
+    name: refresh-ai-staging
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /ready
+    autoDeployTrigger: "off"
+    envVars:
+      - fromGroup: refresh-ai-staging-secrets
+      - key: APP_NAME
+        value: "REFRESH AI Staging"
+      - key: ENVIRONMENT
+        value: production
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: AI_MAX_OUTPUT_TOKENS
+        value: "512"
+      - key: AI_MAX_CONCURRENT_STREAMS
+        value: "1"
+      - key: AI_DEVICE_RPM
+        value: "5"
+      - key: AI_USER_DAILY_LIMIT
+        value: "5"
+      - key: ENROLL_RATE_LIMIT_PER_MINUTE
+        value: "10"
+      - key: MAX_REGISTERED_DEVICES
+        value: "20"
+      - key: DEVICE_REGISTRATION_ENABLED
+        value: "true"
+      - key: RUN_MIGRATIONS_ON_START
+        value: "true"
+      - key: FIREBASE_CREDENTIALS_PATH
+        value: /etc/secrets/firebase-adminsdk-staging.json
+      - key: DEVICE_ID_HASH_SECRET
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        value: ""
+      - key: TRUSTED_HOSTS
+        value: ""
